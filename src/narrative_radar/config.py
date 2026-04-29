@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def _strip_quotes(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+        return value[1:-1]
+    return value
+
+
+def load_env_file(path: Path) -> None:
+    if not path.exists():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), _strip_quotes(value))
+
+
+def load_default_env() -> None:
+    load_env_file(Path.cwd() / ".env")
+    load_env_file(Path.home() / ".env")
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    if value is None or value == "":
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        return default
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path
+    scan_interval: int
+    max_alerts_per_scan: int
+    telegram_bot_token: str
+    telegram_chat_id: str
+    dry_run: bool
+    request_timeout: float = 15.0
+    momentum_consecutive_up: int = 3
+
+    @property
+    def db_file(self) -> Path:
+        return self.data_dir / "narrative_history.db"
+
+    @property
+    def log_file(self) -> Path:
+        return self.data_dir / "narrative_radar.log"
+
+    def ensure_dirs(self) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+
+    @classmethod
+    def from_env(
+        cls,
+        *,
+        data_dir: str | None = None,
+        interval: int | None = None,
+        max_alerts: int | None = None,
+        dry_run: bool | None = None,
+    ) -> "Settings":
+        load_default_env()
+
+        raw_dir = data_dir or os.getenv("RADAR_DATA_DIR") or "~/crypto-trading"
+        return cls(
+            data_dir=Path(raw_dir).expanduser().resolve(),
+            scan_interval=interval if interval is not None else _env_int("SCAN_INTERVAL", 30),
+            max_alerts_per_scan=max_alerts
+            if max_alerts is not None
+            else _env_int("MAX_ALERTS_PER_SCAN", 8),
+            telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
+            telegram_chat_id=os.getenv("TG_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID", ""),
+            dry_run=dry_run if dry_run is not None else _env_bool("DRY_RUN", False),
+        )
