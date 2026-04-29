@@ -4,11 +4,12 @@
 
 > 重要提示：本项目只做数据监控和提醒，不构成投资建议，不执行交易。Meme/新币风险极高，任何信号都需要二次确认。
 
-现在仓库包含三个独立 radar：
+现在仓库包含四个独立 radar：
 
 - `radar`：链上新币叙事 + 动量扫描。
 - `oi-funding-radar`：Binance USDT 永续 OI 持续放大 + 资金费率刚转负扫描。
 - `heat-long-radar`：热度 + 负费率 + OI 三维做多观察雷达。
+- `market-scanner`：异常行情信号扫描 + 纸面开仓记录。
 
 ## 适合做成 GitHub 仓库吗？
 
@@ -130,6 +131,36 @@ heat-long-radar --interval 300
 heat-long-radar --once --dry-run --vol-surge-mult 2.5 --min-vol-usd 20000000 --max-volume-scan 120
 ```
 
+## 市场扫描器
+
+第四个入口用于扫描 Binance USDT 永续里的异常行情信号，并在本地 `trades.json` 里记录 paper trade。它不会调用真实交易接口，不会保存交易 API key，也不会向交易所提交订单。
+
+```bash
+market-scanner --once --dry-run
+```
+
+持续运行：
+
+```bash
+market-scanner --interval 60
+```
+
+核心逻辑：
+
+1. 拉取 Binance USDT 永续 24h 行情和当前资金费率。
+2. 按 24h 成交额过滤低流动性合约，默认最低 1000 万 USDT。
+3. 检测四类信号：极端负费率做多、极端正费率做空、暴跌企稳反弹、暴涨回落做空。
+4. 开仓前做综合环境检查：BTC 环境、Fear & Greed、OI 关注度、成交额活跃度、信号强度。
+5. 综合得分达到阈值后才生成 paper trade。
+6. 使用 `MAX_OPEN_POSITIONS` 和同币种 cooldown 控制模拟持仓数量和重复信号。
+7. 非 dry-run 时写入 `trades.json` 和 `scanner_state.json`，并推送 Telegram。
+
+相关命令参数：
+
+```bash
+market-scanner --once --dry-run --max-symbols 50 --min-volume-m 10 --max-open-positions 3
+```
+
 ## 信号逻辑
 
 当前版本不是“发现新币就推”，而是先进入动量追踪器：
@@ -167,6 +198,14 @@ heat-long-radar --once --dry-run --vol-surge-mult 2.5 --min-vol-usd 20000000 --m
 | `HEAT_MIN_OI_USD` | OI 最低美元门槛 | `2000000` |
 | `HEAT_MAX_VOLUME_SCAN` | 放量检测最大合约数 | `120` |
 | `HEAT_SQUARE_CANDIDATE_LIMIT` | Binance Square 查询候选数 | `80` |
+| `MARKET_SCAN_INTERVAL` | 市场扫描器间隔秒数 | `60` |
+| `MARKET_INITIAL_BALANCE` | paper account 初始余额 | `100` |
+| `MARKET_MAX_OPEN_POSITIONS` | 最大模拟持仓数 | `3` |
+| `MARKET_POSITION_PCT` | 单笔模拟保证金占比 | `30` |
+| `MARKET_LEVERAGE` | 模拟杠杆 | `3` |
+| `MARKET_COOLDOWN_HOURS` | 同币种冷却小时数 | `4` |
+| `MARKET_MIN_VOLUME_M` | 最低 24h 成交额，百万 USDT | `10` |
+| `MARKET_MAX_SYMBOLS` | 单轮最多扫描合约数，0 为全部 | `0` |
 
 ## 开发
 
@@ -188,9 +227,11 @@ GitHub Actions 已配置基础 CI，会在 push 和 pull request 时运行测试
 - 将关键词库移到 YAML，方便非开发者维护叙事词表。
 - 给 OI + 费率雷达增加历史命中后的价格表现统计。
 - 给热度做多雷达增加信号后的最大回撤、最大涨幅和止损命中统计。
+- 给市场扫描器增加自动平仓模拟、权益曲线和策略分组胜率统计。
 
 ## 合规与风险
 
 - 请确认数据源接口的使用条款和调用频率限制。
 - Telegram 推送里的信号只能作为观察列表，不能替代审计和交易判断。
 - 本项目默认不会也不应该保存私钥、执行交易或托管资金。
+- `market-scanner` 只记录本地 paper trade，不做真实开仓、平仓或任何金融交易执行。

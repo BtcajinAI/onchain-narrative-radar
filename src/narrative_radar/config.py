@@ -222,3 +222,74 @@ class HeatLongSettings:
             telegram_chat_id=os.getenv("TG_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID", ""),
             dry_run=dry_run if dry_run is not None else _env_bool("DRY_RUN", False),
         )
+
+
+@dataclass(frozen=True)
+class MarketScannerSettings:
+    data_dir: Path
+    scan_interval: int
+    initial_balance: float
+    max_open_positions: int
+    position_pct: float
+    leverage: float
+    cooldown_hours: int
+    min_volume_m: float
+    max_symbols: int
+    telegram_bot_token: str
+    telegram_chat_id: str
+    dry_run: bool
+    request_timeout: float = 15.0
+
+    @property
+    def trades_file(self) -> Path:
+        return self.data_dir / "trades.json"
+
+    @property
+    def state_file(self) -> Path:
+        return self.data_dir / "scanner_state.json"
+
+    @property
+    def log_file(self) -> Path:
+        return self.data_dir / "market_scanner.log"
+
+    def ensure_dirs(self) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+
+    @classmethod
+    def from_env(
+        cls,
+        *,
+        data_dir: str | None = None,
+        interval: int | None = None,
+        initial_balance: float | None = None,
+        max_open_positions: int | None = None,
+        position_pct: float | None = None,
+        leverage: float | None = None,
+        cooldown_hours: int | None = None,
+        min_volume_m: float | None = None,
+        max_symbols: int | None = None,
+        dry_run: bool | None = None,
+    ) -> "MarketScannerSettings":
+        load_default_env()
+
+        raw_dir = data_dir or os.getenv("RADAR_DATA_DIR") or "~/crypto-trading"
+        return cls(
+            data_dir=Path(raw_dir).expanduser().resolve(),
+            scan_interval=interval if interval is not None else _env_int("MARKET_SCAN_INTERVAL", 60),
+            initial_balance=initial_balance
+            if initial_balance is not None
+            else _env_float("MARKET_INITIAL_BALANCE", 100.0),
+            max_open_positions=max_open_positions
+            if max_open_positions is not None
+            else _env_int("MARKET_MAX_OPEN_POSITIONS", 3),
+            position_pct=position_pct if position_pct is not None else _env_float("MARKET_POSITION_PCT", 30.0),
+            leverage=leverage if leverage is not None else _env_float("MARKET_LEVERAGE", 3.0),
+            cooldown_hours=cooldown_hours
+            if cooldown_hours is not None
+            else _env_int("MARKET_COOLDOWN_HOURS", 4),
+            min_volume_m=min_volume_m if min_volume_m is not None else _env_float("MARKET_MIN_VOLUME_M", 10.0),
+            max_symbols=max_symbols if max_symbols is not None else _env_int("MARKET_MAX_SYMBOLS", 0),
+            telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TG_BOT_TOKEN", ""),
+            telegram_chat_id=os.getenv("TG_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID", ""),
+            dry_run=dry_run if dry_run is not None else _env_bool("DRY_RUN", False),
+        )
