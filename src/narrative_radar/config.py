@@ -45,6 +45,16 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def _env_float(name: str, default: float) -> float:
+    value = os.getenv(name)
+    if value is None or value == "":
+        return default
+    try:
+        return float(value)
+    except ValueError:
+        return default
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
@@ -85,7 +95,64 @@ class Settings:
             max_alerts_per_scan=max_alerts
             if max_alerts is not None
             else _env_int("MAX_ALERTS_PER_SCAN", 8),
-            telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
+            telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TG_BOT_TOKEN", ""),
+            telegram_chat_id=os.getenv("TG_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID", ""),
+            dry_run=dry_run if dry_run is not None else _env_bool("DRY_RUN", False),
+        )
+
+
+@dataclass(frozen=True)
+class OIFundingSettings:
+    data_dir: Path
+    scan_interval: int
+    min_oi_change_pct: float
+    min_volume_usdt: float
+    dedup_hours: int
+    telegram_bot_token: str
+    telegram_chat_id: str
+    dry_run: bool
+    request_timeout: float = 15.0
+
+    @property
+    def alert_history_file(self) -> Path:
+        return self.data_dir / "oi_funding_alerts.json"
+
+    @property
+    def funding_snapshot_file(self) -> Path:
+        return self.data_dir / "fr_snapshot.json"
+
+    @property
+    def log_file(self) -> Path:
+        return self.data_dir / "oi_funding_radar.log"
+
+    def ensure_dirs(self) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+
+    @classmethod
+    def from_env(
+        cls,
+        *,
+        data_dir: str | None = None,
+        interval: int | None = None,
+        min_oi_change_pct: float | None = None,
+        min_volume_usdt: float | None = None,
+        dedup_hours: int | None = None,
+        dry_run: bool | None = None,
+    ) -> "OIFundingSettings":
+        load_default_env()
+
+        raw_dir = data_dir or os.getenv("RADAR_DATA_DIR") or "~/crypto-trading"
+        return cls(
+            data_dir=Path(raw_dir).expanduser().resolve(),
+            scan_interval=interval if interval is not None else _env_int("OI_SCAN_INTERVAL", 60),
+            min_oi_change_pct=min_oi_change_pct
+            if min_oi_change_pct is not None
+            else _env_float("OI_MIN_CHANGE_PCT", 8.0),
+            min_volume_usdt=min_volume_usdt
+            if min_volume_usdt is not None
+            else _env_float("OI_MIN_VOLUME_USDT", 0.0),
+            dedup_hours=dedup_hours if dedup_hours is not None else _env_int("OI_DEDUP_HOURS", 24),
+            telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TG_BOT_TOKEN", ""),
             telegram_chat_id=os.getenv("TG_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID", ""),
             dry_run=dry_run if dry_run is not None else _env_bool("DRY_RUN", False),
         )

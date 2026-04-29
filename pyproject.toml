@@ -23,6 +23,7 @@ dev = [
 
 [project.scripts]
 radar = "narrative_radar.cli:main"
+oi-funding-radar = "narrative_radar.oi_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

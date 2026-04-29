@@ -4,6 +4,11 @@
 
 > 重要提示：本项目只做数据监控和提醒，不构成投资建议，不执行交易。Meme/新币风险极高，任何信号都需要二次确认。
 
+现在仓库包含两个独立 radar：
+
+- `radar`：链上新币叙事 + 动量扫描。
+- `oi-funding-radar`：Binance USDT 永续 OI 持续放大 + 资金费率刚转负扫描。
+
 ## 适合做成 GitHub 仓库吗？
 
 适合。这个方向有三个不错的开源卖点：
@@ -62,6 +67,38 @@ radar --interval 30
 python -m narrative_radar --once --dry-run
 ```
 
+## OI + 费率雷达
+
+第二个入口用于扫描 Binance USDT 永续合约里的“资金费率刚从非负转负，同时 OI 四段持续放大”的信号。它适合捕捉空头拥挤、持仓扩张、市场情绪突然偏空的合约标的。
+
+第一次运行会保存资金费率快照，不会推送；从第二次开始，才会对比“上次费率 >= 0，本次费率 < 0”的币种。
+
+```bash
+oi-funding-radar --once --dry-run
+```
+
+持续运行：
+
+```bash
+oi-funding-radar --interval 60
+```
+
+核心逻辑：
+
+1. 拉取 Binance USDT 永续交易对列表。
+2. 拉取 24h 行情并按成交额过滤。
+3. 批量获取当前资金费率，并与上一次快照比较。
+4. 只对“刚转负”的币查询 48 根 1h OI 历史。
+5. 将 OI 历史分成 4 段，要求 4 段均值连续递增，且总涨幅达到阈值，默认 8%。
+6. 同一币种默认 24 小时内只推送一次。
+7. 推送时补充价格、24h 涨跌、成交额、市值、是否有现货、Binance Square 讨论度。
+
+相关命令参数：
+
+```bash
+oi-funding-radar --once --dry-run --min-oi-change 8 --min-volume 0 --dedup-hours 24
+```
+
 ## 信号逻辑
 
 当前版本不是“发现新币就推”，而是先进入动量追踪器：
@@ -88,6 +125,10 @@ python -m narrative_radar --once --dry-run
 | `SCAN_INTERVAL` | 扫描间隔秒数 | `30` |
 | `MAX_ALERTS_PER_SCAN` | 单轮最多推送数 | `8` |
 | `DRY_RUN` | 只打印不推送 | `false` |
+| `OI_SCAN_INTERVAL` | OI/费率扫描间隔秒数 | `60` |
+| `OI_MIN_CHANGE_PCT` | OI 四段总涨幅阈值 | `8` |
+| `OI_MIN_VOLUME_USDT` | Binance 合约 24h 成交额门槛 | `0` |
+| `OI_DEDUP_HOURS` | 同一合约去重窗口 | `24` |
 
 ## 开发
 
@@ -107,6 +148,7 @@ GitHub Actions 已配置基础 CI，会在 push 和 pull request 时运行测试
 - 增加 Web UI 或静态报告页，展示最近信号、命中关键词和历史表现。
 - 加入回测脚本，评估不同动量阈值和安全过滤条件的效果。
 - 将关键词库移到 YAML，方便非开发者维护叙事词表。
+- 给 OI + 费率雷达增加历史命中后的价格表现统计。
 
 ## 合规与风险
 

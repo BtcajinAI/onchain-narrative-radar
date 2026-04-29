@@ -22,9 +22,21 @@ class HTTPClient:
         self.log = logger or logging.getLogger(__name__)
         self.session = requests.Session()
 
-    def get_json(self, url: str, *, headers: dict[str, str] | None = None, timeout: float | None = None) -> dict[str, Any]:
+    def get_json(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        params: dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> dict[str, Any] | list[Any]:
         try:
-            response = self.session.get(url, headers=headers, timeout=timeout or self.settings.request_timeout)
+            response = self.session.get(
+                url,
+                headers=headers,
+                params=params,
+                timeout=timeout or self.settings.request_timeout,
+            )
             if response.status_code == 200:
                 return response.json()
             self.log.debug("GET %s returned HTTP %s", url, response.status_code)
@@ -167,16 +179,18 @@ class TelegramNotifier:
             return False
 
         url = f"https://api.telegram.org/bot{self.settings.telegram_bot_token}/sendMessage"
-        result = self.http.post_json(
-            url,
-            {
-                "chat_id": self.settings.telegram_chat_id,
-                "text": text,
-                "disable_web_page_preview": True,
-            },
-            timeout=10,
-        )
-        if not result.get("ok"):
-            self.log.warning("[telegram] send failed: %s", result.get("description", "unknown error"))
-            return False
+        chunks = [text[index : index + 4000] for index in range(0, len(text), 4000)] or [text]
+        for chunk in chunks:
+            result = self.http.post_json(
+                url,
+                {
+                    "chat_id": self.settings.telegram_chat_id,
+                    "text": chunk,
+                    "disable_web_page_preview": True,
+                },
+                timeout=10,
+            )
+            if not result.get("ok"):
+                self.log.warning("[telegram] send failed: %s", result.get("description", "unknown error"))
+                return False
         return True
