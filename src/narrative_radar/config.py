@@ -156,3 +156,69 @@ class OIFundingSettings:
             telegram_chat_id=os.getenv("TG_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID", ""),
             dry_run=dry_run if dry_run is not None else _env_bool("DRY_RUN", False),
         )
+
+
+@dataclass(frozen=True)
+class HeatLongSettings:
+    data_dir: Path
+    scan_interval: int
+    vol_surge_mult: float
+    min_vol_usd: float
+    min_oi_delta_pct: float
+    min_oi_usd: float
+    max_volume_scan: int
+    square_candidate_limit: int
+    telegram_bot_token: str
+    telegram_chat_id: str
+    dry_run: bool
+    request_timeout: float = 15.0
+
+    @property
+    def heat_history_file(self) -> Path:
+        return self.data_dir / "heat_history.json"
+
+    @property
+    def log_file(self) -> Path:
+        return self.data_dir / "heat_long_radar.log"
+
+    def ensure_dirs(self) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+
+    @classmethod
+    def from_env(
+        cls,
+        *,
+        data_dir: str | None = None,
+        interval: int | None = None,
+        vol_surge_mult: float | None = None,
+        min_vol_usd: float | None = None,
+        min_oi_delta_pct: float | None = None,
+        min_oi_usd: float | None = None,
+        max_volume_scan: int | None = None,
+        square_candidate_limit: int | None = None,
+        dry_run: bool | None = None,
+    ) -> "HeatLongSettings":
+        load_default_env()
+
+        raw_dir = data_dir or os.getenv("RADAR_DATA_DIR") or "~/crypto-trading"
+        return cls(
+            data_dir=Path(raw_dir).expanduser().resolve(),
+            scan_interval=interval if interval is not None else _env_int("HEAT_SCAN_INTERVAL", 300),
+            vol_surge_mult=vol_surge_mult
+            if vol_surge_mult is not None
+            else _env_float("HEAT_VOL_SURGE_MULT", 2.5),
+            min_vol_usd=min_vol_usd if min_vol_usd is not None else _env_float("HEAT_MIN_VOL_USD", 20_000_000),
+            min_oi_delta_pct=min_oi_delta_pct
+            if min_oi_delta_pct is not None
+            else _env_float("HEAT_MIN_OI_DELTA_PCT", 3.0),
+            min_oi_usd=min_oi_usd if min_oi_usd is not None else _env_float("HEAT_MIN_OI_USD", 2_000_000),
+            max_volume_scan=max_volume_scan
+            if max_volume_scan is not None
+            else _env_int("HEAT_MAX_VOLUME_SCAN", 120),
+            square_candidate_limit=square_candidate_limit
+            if square_candidate_limit is not None
+            else _env_int("HEAT_SQUARE_CANDIDATE_LIMIT", 80),
+            telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TG_BOT_TOKEN", ""),
+            telegram_chat_id=os.getenv("TG_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID", ""),
+            dry_run=dry_run if dry_run is not None else _env_bool("DRY_RUN", False),
+        )

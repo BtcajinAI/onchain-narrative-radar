@@ -4,10 +4,11 @@
 
 > 重要提示：本项目只做数据监控和提醒，不构成投资建议，不执行交易。Meme/新币风险极高，任何信号都需要二次确认。
 
-现在仓库包含两个独立 radar：
+现在仓库包含三个独立 radar：
 
 - `radar`：链上新币叙事 + 动量扫描。
 - `oi-funding-radar`：Binance USDT 永续 OI 持续放大 + 资金费率刚转负扫描。
+- `heat-long-radar`：热度 + 负费率 + OI 三维做多观察雷达。
 
 ## 适合做成 GitHub 仓库吗？
 
@@ -99,6 +100,36 @@ oi-funding-radar --interval 60
 oi-funding-radar --once --dry-run --min-oi-change 8 --min-volume 0 --dedup-hours 24
 ```
 
+## 热度做多雷达
+
+第三个入口用于扫描“热度先行、负费率提供空头燃料、OI 异动代表资金进场”的做多观察列表。它不会交易，只生成 Telegram 报告或 dry-run 日志。
+
+```bash
+heat-long-radar --once --dry-run
+```
+
+持续运行：
+
+```bash
+heat-long-radar --interval 300
+```
+
+核心逻辑：
+
+1. 拉取 Binance USDT 永续 24h 行情和当前资金费率。
+2. 拉取 Binance 真实流通市值，缺失时用成交额和 OI 粗估。
+3. 拉取 CoinGecko Trending 作为全球热度来源。
+4. 对高成交额币种和 CG 热门币查询 Binance Square hashtag 讨论度，推断站内热度。
+5. 对高成交额币种做日线成交额放量检测，默认当前 24h 成交额大于前几日均值 2.5 倍。
+6. 对热度币和 Top100 成交额合约扫描 1h OI，识别 6h OI 异动。
+7. 生成三个板块：首次上榜、热度榜、追多、OI 异动，并给出值得关注列表。
+
+相关命令参数：
+
+```bash
+heat-long-radar --once --dry-run --vol-surge-mult 2.5 --min-vol-usd 20000000 --max-volume-scan 120
+```
+
 ## 信号逻辑
 
 当前版本不是“发现新币就推”，而是先进入动量追踪器：
@@ -129,6 +160,13 @@ oi-funding-radar --once --dry-run --min-oi-change 8 --min-volume 0 --dedup-hours
 | `OI_MIN_CHANGE_PCT` | OI 四段总涨幅阈值 | `8` |
 | `OI_MIN_VOLUME_USDT` | Binance 合约 24h 成交额门槛 | `0` |
 | `OI_DEDUP_HOURS` | 同一合约去重窗口 | `24` |
+| `HEAT_SCAN_INTERVAL` | 热度做多扫描间隔秒数 | `300` |
+| `HEAT_VOL_SURGE_MULT` | 成交额放量倍数阈值 | `2.5` |
+| `HEAT_MIN_VOL_USD` | 放量检测最低 24h 成交额 | `20000000` |
+| `HEAT_MIN_OI_DELTA_PCT` | OI 保留阈值 | `3` |
+| `HEAT_MIN_OI_USD` | OI 最低美元门槛 | `2000000` |
+| `HEAT_MAX_VOLUME_SCAN` | 放量检测最大合约数 | `120` |
+| `HEAT_SQUARE_CANDIDATE_LIMIT` | Binance Square 查询候选数 | `80` |
 
 ## 开发
 
@@ -149,6 +187,7 @@ GitHub Actions 已配置基础 CI，会在 push 和 pull request 时运行测试
 - 加入回测脚本，评估不同动量阈值和安全过滤条件的效果。
 - 将关键词库移到 YAML，方便非开发者维护叙事词表。
 - 给 OI + 费率雷达增加历史命中后的价格表现统计。
+- 给热度做多雷达增加信号后的最大回撤、最大涨幅和止损命中统计。
 
 ## 合规与风险
 

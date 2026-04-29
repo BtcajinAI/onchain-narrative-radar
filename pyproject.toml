@@ -24,6 +24,7 @@ dev = [
 [project.scripts]
 radar = "narrative_radar.cli:main"
 oi-funding-radar = "narrative_radar.oi_cli:main"
+heat-long-radar = "narrative_radar.heat_long_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
